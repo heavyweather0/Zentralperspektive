@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Perspektivmauer</title>
+<style>
+:root{--bg:#eeebe5;--card:#fff;--ink:#1f1d1a;--mut:#6b655c;--line:#d9d3c8;--acc:#a8432a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:14px 16px 4px}h1{margin:0;font-size:22px}header p{margin:2px 0 0;color:var(--mut)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;padding:12px 16px 24px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:10px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;min-width:0}
+h2{font-size:15px;margin:0 0 8px}
+label{display:block;margin:8px 0 2px;font-size:13px;color:var(--mut)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+select,input[type=number]{font:inherit;padding:5px;border:1px solid var(--line);border-radius:6px;background:#fff;color:inherit}
+select{width:100%}input[type=number]{width:80px}
+button,.file{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:#fff;color:inherit;cursor:pointer;display:inline-block}
+button.on,button.pri,.file{background:var(--acc);border-color:var(--acc);color:#fff}
+.file{margin:0;font-size:15px}.file input{display:none}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chk{display:flex;gap:7px;align-items:center;color:var(--ink)}
+#stage{position:relative}
+canvas,#linebox svg{display:block;width:100%;height:auto;aspect-ratio:420/297;background:#fff;border:1px solid var(--line);touch-action:none;cursor:crosshair}
+#mask{aspect-ratio:auto;cursor:pointer;touch-action:manipulation;margin-top:8px}
+#steptext{background:#fbf3e6;border-left:4px solid var(--acc);padding:8px 12px;margin:10px 0 0;border-radius:4px}
+small{color:var(--mut);display:block;margin-top:4px}
+#msg{color:var(--acc);margin-top:6px;min-height:1em}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Perspektivmauer</h1><p>Zentralperspektive: deine Buchstaben als Durchbruch in einer Mauer</p></header>
+<main>
+<section>
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <button id="tabReal" class="on">Mauer (realistisch)</button>
+      <button id="tabLine">Konstruktionszeichnung</button>
+    </div>
+    <div id="stage"><canvas id="real" width="1260" height="891"></canvas><div id="linebox" hidden></div></div>
+    <small>Fluchtpunkt verschieben: in das Bild tippen oder ziehen.</small>
+    <div id="stepbox" hidden>
+      <label>Konstruktionsschritt <b id="stepnum"></b></label>
+      <div class="row"><button id="prev">◀ Zurück</button><input id="step" type="range" min="1" max="6" value="6" style="flex:1;width:auto;min-width:80px"><button id="next">Weiter ▶</button></div>
+      <div id="steptext"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Herunterladen (A3 quer, 420 × 297 mm)</h2>
+    <div class="row"><button class="pri" id="dlPdf">PDF (Vektor)</button><button class="pri" id="dlSvg">SVG (Vektor)</button><button id="dlPng">Mauerbild (PNG)</button></div>
+    <small>Die Vektordateien enthalten genau den gewählten Konstruktionsschritt. So entstehen Arbeitsblatt (Schritt 1 oder 2) und Lösung (Schritt 5 oder 6). Beim Drucken „Originalgröße / 100 %“ wählen.</small>
+    <div id="msg"></div>
+  </div>
+</section>
+<aside>
+  <div class="card">
+    <h2>1. Buchstaben</h2>
+    <div class="row"><label class="file">Foto hochladen<input id="file" type="file" accept="image/*"></label><button id="demo">Beispiel</button></div>
+    <small>Dicker schwarzer Stift, weißes Blatt, geschlossene Umrisse, Buchstaben berühren sich nicht. Gerade Kanten eignen sich am besten.</small>
+    <div id="photoOpts" hidden>
+      <label>Art der Vorlage</label>
+      <select id="mode"><option value="outline">Umrisslinie (innen leer)</option><option value="filled">ausgemalte Buchstaben</option></select>
+      <label>Empfindlichkeit für Linien</label><input id="sens" type="range" min="4" max="60" value="22">
+      <label>Lücken in Linien schließen</label><input id="gap" type="range" min="0" max="8" value="2">
+      <label>Linien vereinfachen (begradigen)</label><input id="simp" type="range" min="1" max="10" step="0.5" value="2">
+      <div class="row" style="margin-top:8px"><button id="rot">Foto drehen ⟳</button></div>
+      <canvas id="mask"></canvas>
+      <small>Dunkel = Durchbruch. Falsch erkannt? Fläche antippen, um sie umzuschalten.</small>
+    </div>
+    <label>Größe auf dem Blatt: <b id="sizeV"></b></label><input id="size" type="range" min="30" max="95" value="78">
+  </div>
+  <div class="card">
+    <h2>2. Mauer</h2>
+    <label>Material</label><select id="mat"><option value="brick">Ziegel</option><option value="stone">Stein</option></select>
+    <label>Wanddicke</label>
+    <div class="row"><input id="thN" type="number" min="1" max="150" value="38"> cm</div>
+    <input id="th" type="range" min="1" max="150" value="38">
+    <label>Breite des Wandausschnitts: <b id="wV"></b></label><input id="w" type="range" min="100" max="500" step="10" value="200">
+  </div>
+  <div class="card">
+    <h2>3. Kamera</h2>
+    <label>Brennweite (Kleinbild): <b id="fV"></b></label><input id="f" type="range" min="16" max="135" value="28">
+    <div class="row"><button data-f="18">18 Weitwinkel</button><button data-f="50">50 normal</button><button data-f="105">105 Tele</button></div>
+    <div id="info"></div>
+    <div class="row" style="margin-top:8px"><button id="center">Fluchtpunkt in die Mitte</button></div>
+  </div>
+  <div class="card">
+    <h2>4. Zeichnung</h2>
+    <label>Verdeckte Kanten</label><select id="hid"><option value="dash">strichliert</option><option value="dot">punktiert</option><option value="none">nicht zeichnen</option></select>
+    <label class="chk"><input id="jf" type="checkbox" checked> Fugen auf der Wandfläche</label>
+    <label class="chk"><input id="jr" type="checkbox" checked> Fugen in der Tiefe (Laibung)</label>
+    <label class="chk"><input id="rays" type="checkbox" checked> Fluchtlinien anzeigen</label>
+  </div>
+</aside>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const PW=420,PH=297,M=10;                       // A3 quer, Rand in mm
+const S={vp:{x:210,y:120},view:"real",loops:[],photo:null,toggled:new Set(),geo:null};
+
+/* ---------- Beispielbuchstaben ---------- */
+function demo(){
+  const P=a=>a.map(p=>({x:p[0],y:p[1]}));
+  return [
+   P([[0,100],[28,0],[62,0],[90,100],[66,100],[60,76],[30,76],[24,100]]),
+   P([[36,54],[54,54],[45,22]]),
+   P([[102,0],[160,0],[176,16],[176,44],[162,57],[180,100],[154,100],[139,62],[126,62],[126,100],[102,100]]),
+   P([[126,22],[126,42],[150,42],[153,38],[153,26],[149,22]]),
+   P([[188,0],[262,0],[262,24],[237,24],[237,100],[213,100],[213,24],[188,24]])
+  ];
+}
+
+/* ---------- Foto -> Umrisse ---------- */
+function analyse(){
+  const img=S.photo.img,rot=S.photo.rot,max=1000;
+  const sc=Math.min(1,max/Math.max(img.width,img.height));
+  let w=Math.round(img.width*sc),h=Math.round(img.height*sc);
+  const c=document.createElement("canvas");c.width=rot%2?h:w;c.height=rot%2?w:h;
+  const g=c.getContext("2d",{willReadFrequently:true});g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);
+  g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/2);g.drawImage(img,-w/2,-h/2,w,h);
+  w=c.width;h=c.height;
+  const d=g.getImageData(0,0,w,h).data,N=w*h,gray=new Float32Array(N);
+  for(let i=0;i<N;i++)gray[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];
+  // adaptiver Schwellwert (gleicht Schatten aus)
+  const W1=w+1,I=new Float64Array(W1*(h+1));
+  for(let y=0;y<h;y++){let s=0;for(let x=0;x<w;x++){s+=gray[y*w+x];I[(y+1)*W1+x+1]=I[y*W1+x+1]+s;}}
+  const r=Math.round(Math.max(w,h)/12),C=+$("sens").value,filled=$("mode").value==="filled";
+  let ink=new Uint8Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const x0=Math.max(0,x-r),x1=Math.min(w,x+r+1),y0=Math.max(0,y-r),y1=Math.min(h,y+r+1);
+    const m=(I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0])/((x1-x0)*(y1-y0));
+    const v=gray[y*w+x];
+    ink[y*w+x]=(v<m-C||(filled&&v<85))?1:0;
+  }
+  const nb=(i,f)=>{const x=i%w;if(x>0)f(i-1);if(x<w-1)f(i+1);if(i>=w)f(i-w);if(i<N-w)f(i+w);};
+  function components(mask,val){
+    const lab=new Int32Array(N).fill(-1),list=[],st=new Int32Array(N);
+    for(let s=0;s<N;s++){if(mask[s]!==val||lab[s]>=0)continue;
+      const id=list.length,o={n:0,border:false,seed:s};let t=0;st[t++]=s;lab[s]=id;
+      while(t){const i=st[--t];o.n++;const x=i%w,y=(i/w)|0;if(!x||!y||x===w-1||y===h-1)o.border=true;
+        nb(i,j=>{if(mask[j]===val&&lab[j]<0){lab[j]=id;st[t++]=j;}});}
+      list.push(o);}
+    return{lab,list};
+  }
+  // Lücken schließen (Linien verdicken)
+  for(let k=0;k<+$("gap").value;k++){const o=ink.slice();for(let i=0;i<N;i++)if(o[i])nb(i,j=>ink[j]=1);}
+  // Rauschen und Tischkanten entfernen
+  let cc=components(ink,1);
+  for(let i=0;i<N;i++)if(ink[i]){const o=cc.list[cc.lab[i]];if(o.n<N*0.0004||o.border)ink[i]=0;}
+  const inside=new Uint8Array(N);let regionOf;
+  if(filled){
+    inside.set(ink);
+    const a=components(inside,1),b=components(inside,0);
+    regionOf=new Int32Array(N);for(let i=0;i<N;i++)regionOf[i]=inside[i]?a.lab[i]:a.list.length+b.lab[i];
+  }else{
+    const free=components(ink,0),lab=new Int32Array(N).fill(-1),q=new Int32Array(N);let t=0;
+    for(let i=0;i<N;i++)if(!ink[i]){const o=free.list[free.lab[i]];if(o.border||o.n>=N*0.0003){lab[i]=free.lab[i];q[t++]=i;}}
+    // Linienpixel der nächsten Fläche zuordnen: Grenze = Linienmitte
+    for(let k=0;k<t;k++){const i=q[k];nb(i,j=>{if(lab[j]<0){lab[j]=lab[i];q[t++]=j;}});}
+    const n=free.list.length,adj=Array.from({length:n},()=>new Set()),depth=new Array(n).fill(-1);
+    for(let i=0;i<N;i++)nb(i,j=>{if(lab[i]>=0&&lab[j]>=0&&lab[i]!==lab[j])adj[lab[i]].add(lab[j]);});
+    const bfs=[];free.list.forEach((o,k)=>{if(o.border){depth[k]=0;bfs.push(k);}});
+    for(let k=0;k<bfs.length;k++)for(const m of adj[bfs[k]])if(depth[m]<0){depth[m]=depth[bfs[k]]+1;bfs.push(m);}
+    for(let i=0;i<N;i++)inside[i]=lab[i]>=0&&depth[lab[i]]%2===1?1:0;
+    regionOf=lab;
+  }
+  for(const id of S.toggled)for(let i=0;i<N;i++)if(regionOf[i]===id)inside[i]^=1;
+  S.photo.regionOf=regionOf;S.photo.w=w;S.photo.h=h;
+  S.loops=trace(inside,w,h,+$("simp").value);
+  const mc=$("mask");mc.width=w;mc.height=h;const mg=mc.getContext("2d");
+  const out=mg.createImageData(w,h);
+  for(let i=0;i<N;i++){const v=gray[i]*.55+110;out.data.set(inside[i]?[168,67,42,255]:[v,v,v,255],4*i);}
+  mg.putImageData(out,0,0);
+  $("msg").textContent=S.loops.length?"":"Keine geschlossene Form erkannt. Empfindlichkeit oder „Lücken schließen“ erhöhen.";
+}
+function trace(m,w,h,eps){
+  const at=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&m[y*w+x];
+  const V=w+1,edges=new Map();
+  const add=(x0,y0,x1,y1)=>{const k=y0*V+x0;if(!edges.has(k))edges.set(k,[]);edges.get(k).push(y1*V+x1);};
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(m[y*w+x]){
+    if(!at(x,y-1))add(x,y,x+1,y);if(!at(x+1,y))add(x+1,y,x+1,y+1);
+    if(!at(x,y+1))add(x+1,y+1,x,y+1);if(!at(x-1,y))add(x,y+1,x,y);}
+  const loops=[];
+  for(const start of edges.keys()){
+    while(edges.get(start).length){
+      const pts=[];let k=start;
+      do{pts.push({x:k%V,y:(k/V)|0});const a=edges.get(k);if(!a||!a.length)break;k=a.pop();}while(k!==start);
+      if(pts.length<30)continue;
+      const s=simplify(pts,eps);
+      if(s.length>2&&Math.abs(area(s))>w*h*0.0004)loops.push(s);
+    }
+  }
+  return loops;
+}
+function area(p){let a=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];a+=p[i].x*q.y-q.x*p[i].y;}return a/2;}
+function dseg(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,L=dx*dx+dy*dy;let t=L?((p.x-a.x)*dx+(p.y-a.y)*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);}
+function dp(p,eps){if(p.length<3)return p;let m=0,k=0;for(let i=1;i<p.length-1;i++){const d=dseg(p[i],p[0],p[p.length-1]);if(d>m){m=d;k=i;}}
+  if(m<=eps)return[p[0],p[p.length-1]];return dp(p.slice(0,k+1),eps).slice(0,-1).concat(dp(p.slice(k),eps));}
+function simplify(p,eps){let k=0,m=0;p.forEach((q,i)=>{const d=Math.hypot(q.x-p[0].x,q.y-p[0].y);if(d>m){m=d;k=i;}});
+  let s=dp(p.slice(0,k+1),eps).slice(0,-1).concat(dp(p.slice(k).concat([p[0]]),eps).slice(0,-1));
+  // überflüssige Punkte auf fast geraden Strecken entfernen
+  for(let i=0;i<s.length&&s.length>3;i++){const a=s[(i+s.length-1)%s.length],b=s[(i+1)%s.length];if(dseg(s[i],a,b)<eps*.8){s.splice(i,1);i--;}}
+  // fast waagrechte / senkrechte Kanten exakt ausrichten
+  for(let i=0;i<s.length;i++){const a=s[i],b=s[(i+1)%s.length],dx=Math.abs(b.x-a.x),dy=Math.abs(b.y-a.y);
+    if(dy<dx*.05){a.y=b.y=(a.y+b.y)/2;}else if(dx<dy*.05){a.x=b.x=(a.x+b.x)/2;}}
+  return s;}
+
+/* ---------- Geometrie (Einheit: mm auf dem Blatt) ---------- */
+function params(){
+  const W=+$("w").value,k=(PW-2*M)/W,f=+$("f").value,t=Math.max(1,+$("thN").value||1);
+  const D=W*f/36;                              // Augabstand in cm: Ausschnitt bleibt gleich groß
+  return{W,k,f,t,D,s:D/(D+t),mat:$("mat").value};
+}
+function build(){
+  const p=params(),L=S.loops;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const l of L)for(const q of l){x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x);y1=Math.max(y1,q.y);}
+  const fr=+$("size").value/100,sc=Math.min((PW-2*M)*fr/(x1-x0||1),(PH-2*M)*fr/(y1-y0||1));
+  const loops=L.map(l=>l.map(q=>({x:PW/2+(q.x-(x0+x1)/2)*sc,y:PH/2+(q.y-(y0+y1)/2)*sc})));
+  const E=[];loops.forEach(l=>l.forEach((a,i)=>{const b=l[(i+1)%l.length];E.push({a,b,minx:Math.min(a.x,b.x),maxx:Math.max(a.x,b.x),miny:Math.min(a.y,b.y),maxy:Math.max(a.y,b.y)});}));
+  S.geo={p,loops,E,courses:courses(p)};
+  return S.geo;
+}
+function inShape(x,y){let c=false;for(const e of S.geo.E){const a=e.a,b=e.b;if((a.y>y)!==(b.y>y)&&x<a.x+(y-a.y)/(b.y-a.y)*(b.x-a.x))c=!c;}return c;}
+// Parameter, bei denen die Strecke p->q den Umriss schneidet
+function cuts(p,q){const r=[],dx=q.x-p.x,dy=q.y-p.y,mnx=Math.min(p.x,q.x),mxx=Math.max(p.x,q.x),mny=Math.min(p.y,q.y),mxy=Math.max(p.y,q.y);
+  for(const e of S.geo.E){if(e.minx>mxx||e.maxx<mnx||e.miny>mxy||e.maxy<mny)continue;
+    const ex=e.b.x-e.a.x,ey=e.b.y-e.a.y,den=dx*ey-dy*ex;if(Math.abs(den)<1e-12)continue;
+    const t=((e.a.x-p.x)*ey-(e.a.y-p.y)*ex)/den,u=((e.a.x-p.x)*dy-(e.a.y-p.y)*dx)/den;
+    if(u>=-1e-9&&u<=1+1e-9&&t>=0&&t<=1)r.push(t);}
+  return r;}
+// Projektion: Punkt (x,y) der Wandebene in der Tiefe z (cm)
+function proj(q,z){const s=S.geo.p.D/(S.geo.p.D+z),v=S.vp;return{x:v.x+(q.x-v.x)*s,y:v.y+(q.y-v.y)*s};}
+// Ein Punkt in der Tiefe ist sichtbar, wenn der Sehstrahl innerhalb des Durchbruchs bleibt
+function visible(q,z){
+  if(z<1e-6)return true;const P=proj(q,z),len=Math.hypot(q.x-P.x,q.y-P.y);if(len<0.02)return inShape(P.x,P.y);
+  const eps=Math.min(.3,0.03/len);
+  for(const t of cuts(P,q))if(t<1-eps)return false;
+  return inShape((P.x+q.x)/2,(P.y+q.y)/2);
+}
+// 3D-Kante (q1,z1)->(q2,z2) in sichtbare und verdeckte Stücke teilen
+function split(q1,z1,q2,z2){
+  const at=u=>({q:{x:q1.x+(q2.x-q1.x)*u,y:q1.y+(q2.y-q1.y)*u},z:z1+(z2-z1)*u});
+  const vis=u=>{const a=at(u);return visible(a.q,a.z);};
+  const A=proj(q1,z1),B=proj(q2,z2),n=Math.max(2,Math.min(300,Math.ceil(Math.hypot(B.x-A.x,B.y-A.y)/1.2)));
+  const out=[];let start=0,cur=vis(.5/n),prev=.5/n;
+  for(let i=1;i<n;i++){const u=(i+.5)/n,v=vis(u);if(v!==cur){let lo=prev,hi=u;for(let k=0;k<12;k++){const m=(lo+hi)/2;vis(m)===cur?lo=m:hi=m;}out.push([start,lo,cur]);start=lo;cur=v;}prev=u;}
+  out.push([start,1,cur]);
+  return out.map(([a,b,v])=>{const P=at(a),Q=at(b);return{a:proj(P.q,P.z),b:proj(Q.q,Q.z),v};});
+}
+function corners(){
+  const v=S.vp,res=[];
+  for(const l of S.geo.loops)for(let i=0;i<l.length;i++){
+    const a=l[(i+l.length-1)%l.length],c=l[i],b=l[(i+1)%l.length];
+    let turn=Math.abs(Math.atan2(b.y-c.y,b.x-c.x)-Math.atan2(c.y-a.y,c.x-a.x));if(turn>Math.PI)turn=2*Math.PI-turn;
+    const s=p=>(c.x-v.x)*(p.y-v.y)-(c.y-v.y)*(p.x-v.x);
+    if(turn>0.5||(turn>0.03&&s(a)*s(b)>0))res.push(c);   // Ecke oder Umrisskante einer Rundung
+  }
+  return res;
+}
+
+/* ---------- Mauerwerk als 3D-Raster ---------- */
+function rnd(i,j){const s=Math.sin(i*127.1+j*311.7)*43758.5453;return s-Math.floor(s);}
+function courses(p){
+  const k=p.k,res=[];let y=p.mat==="stone"?PH+30:PH-M+4*7.7*k,j=0;                // von unten nach oben, Maße in mm
+  const top=-40;
+  while(y>top){
+    const stone=p.mat==="stone",h=(stone?13+rnd(j,1)*12:7.7)*k,c={y0:y-h,y1:y,j,xs:[],zs:[]};
+    if(stone){let x=-60*k*rnd(j,2);while(x<PW+60){if(x>-60)c.xs.push(x);x+=(18+rnd(j,c.xs.length+7)*30)*k;}
+      let z=16+rnd(j,3)*18;while(z<p.t){c.zs.push(z);z+=16+rnd(j,z|0)*20;}}
+    else{const header=j%2===1,per=(header?13:26)*k,dz=header?26:13;   // Blockverband: Läufer- und Binderschar
+      for(let x=(header?6.5*k:0)-per*2;x<PW+per;x+=per)c.xs.push(x);
+      for(let z=dz;z<p.t;z+=dz)c.zs.push(z);}
+    res.push(c);y-=h;j++;
+  }
+  return res;
+}
+// Fugen als 3D-Strecken: front = auf der Wandfläche, deep = in der Laibung
+function joints(wantFront,wantDeep){
+  const g=S.geo,t=g.p.t,front=[],deep=[];
+  const clip=(a,b)=>{const ts=[0,1,...cuts(a,b)].sort((x,y)=>x-y);
+    for(let i=0;i<ts.length-1;i++){const u=ts[i],v=ts[i+1];if(v-u<1e-6)continue;const m=(u+v)/2;
+      const at=s=>({x:a.x+(b.x-a.x)*s,y:a.y+(b.y-a.y)*s}),q=at(m);if(!inShape(q.x,q.y))front.push([at(u),at(v)]);}};
+  for(const c of g.courses){
+    const lo=Math.max(M,c.y0),hi=Math.min(PH-M,c.y1);if(hi<=lo)continue;
+    if(wantFront){
+      if(c.y1<PH-M-.1)clip({x:M,y:c.y1},{x:PW-M,y:c.y1});
+      for(const x of c.xs)if(x>M&&x<PW-M)clip({x,y:lo},{x,y:hi});
+    }
+    if(!wantDeep)continue;
+    for(const e of g.E){
+      const a=e.a,b=e.b,dx=b.x-a.x,dy=b.y-a.y;
+      if(Math.abs(dy)>1e-9){const u=(c.y1-a.y)/dy;if(u>0&&u<1){const q={x:a.x+dx*u,y:c.y1};deep.push([q,0,q,t]);}}
+      if(Math.abs(dx)>1e-9)for(const x of c.xs){const u=(x-a.x)/dx;if(u>0&&u<1){const y=a.y+dy*u;if(y>c.y0&&y<c.y1){const q={x,y};deep.push([q,0,q,t]);}}}
+      let u0=0,u1=1;
+      if(Math.abs(dy)<1e-9){if(a.y<c.y0||a.y>=c.y1)continue;}
+      else{const p=(c.y0-a.y)/dy,q=(c.y1-a.y)/dy;u0=Math.max(0,Math.min(p,q));u1=Math.min(1,Math.max(p,q));}
+      if(u1>u0)for(const z of c.zs)deep.push([{x:a.x+dx*u0,y:a.y+dy*u0},z,{x:a.x+dx*u1,y:a.y+dy*u1},z]);
+    }
+  }
+  return{front,deep};
+}
+
+/* ---------- Konstruktionszeichnung ---------- */
+const STEPS=[
+ "<b>1. Vorderansicht.</b> Die Buchstaben liegen auf der Wandfläche. Diese Fläche ist parallel zum Blatt und wird unverzerrt gezeichnet.",
+ "<b>2. Horizont und Fluchtpunkt.</b> Der Horizont liegt in Augenhöhe. Der Fluchtpunkt (FP) liegt dem Auge genau gegenüber.",
+ "<b>3. Fluchtlinien.</b> Verbinde jede Ecke mit dem Fluchtpunkt. Alle Kanten, die in die Tiefe gehen, laufen dorthin.",
+ "<b>4. Tiefe.</b> Trage die Wanddicke auf einer Fluchtlinie ab. Die hinteren Kanten sind parallel zu den vorderen, nur kleiner.",
+ "<b>5. Sichtbarkeit.</b> Was durch die Öffnung zu sehen ist, wird durchgezogen. Verdeckte Kanten werden strichliert oder punktiert.",
+ "<b>6. Mauerwerk.</b> Lagerfugen laufen in der Laibung zum Fluchtpunkt. Fugen quer zur Tiefe sind parallel zur Vorderkante und rücken nach hinten zusammen."
+];
+function drawing(){
+  const g=S.geo,p=g.p,v=S.vp,step=+$("step").value,items=[],texts=[];
+  const line=(a,b,st)=>items.push({a,b,st});
+  const frame=[[M,M],[PW-M,M],[PW-M,PH-M],[M,PH-M]].map(q=>({x:q[0],y:q[1]}));
+  frame.forEach((a,i)=>line(a,frame[(i+1)%4],"frame"));
+  const cs=corners(),hid=$("hid").value;
+  if(step>=2){line({x:M,y:v.y},{x:PW-M,y:v.y},"hor");
+    line({x:v.x-4,y:v.y},{x:v.x+4,y:v.y},"fp");line({x:v.x,y:v.y-4},{x:v.x,y:v.y+4},"fp");
+    texts.push({x:v.x+2,y:v.y-3,s:"FP",c:"fp"},{x:M+2,y:v.y-2,s:"Horizont",c:"fp"});}
+  if(step===3||(step>=4&&$("rays").checked))for(const c of cs)line(c,v,"ray");
+  if(step>=4){
+    const edges=[];for(const e of g.E)edges.push([e.a,p.t,e.b,p.t]);for(const c of cs)edges.push([c,0,c,p.t]);
+    for(const [a,z1,b,z2] of edges){
+      if(step===4){line(proj(a,z1),proj(b,z2),"edge");continue;}
+      for(const s of split(a,z1,b,z2)){if(s.v)line(s.a,s.b,"edge");else if(hid!=="none")line(s.a,s.b,hid);}
+    }
+  }
+  if(step>=6){const j=joints($("jf").checked,$("jr").checked);
+    for(const [a,b] of j.front)line(a,b,"joint");
+    for(const [a,z1,b,z2] of j.deep)for(const s of split(a,z1,b,z2))if(s.v)line(s.a,s.b,"joint");}
+  for(const e of g.E)line(e.a,e.b,"front");
+  texts.push({x:M,y:PH-3,s:`Wanddicke ${p.t} cm · Brennweite ${p.f} mm · Augabstand ${Math.round(p.D)} cm · Maßstab 1:${(10/p.k).toFixed(1).replace(".",",")}`,c:"txt"});
+  return{items,texts};
+}
+const ST={frame:{w:.35,c:"#000000"},front:{w:.6,c:"#000000"},edge:{w:.4,c:"#000000"},dash:{w:.25,c:"#333333",d:[2.4,1.6]},dot:{w:.4,c:"#333333",d:[.01,1.3]},
+  joint:{w:.15,c:"#555555"},ray:{w:.13,c:"#d9644a"},hor:{w:.3,c:"#2b6cb0",d:[6,2]},fp:{w:.5,c:"#2b6cb0"},txt:{c:"#444444"}};
+// Linien je Stil sammeln und zusammenhängende Stücke verbinden (saubere Strichlierung)
+function paths(items){
+  const order=["ray","joint","hor","dash","dot","edge","frame","front","fp"],out={};
+  for(const k of order){const list=[];let last=null;
+    for(const it of items)if(it.st===k){if(last&&Math.hypot(last[last.length-1].x-it.a.x,last[last.length-1].y-it.a.y)<.01)last.push(it.b);else{last=[it.a,it.b];list.push(last);}}
+    if(list.length)out[k]=list;}
+  return out;
+}
+const n2=v=>(Math.round(v*100)/100).toString();
+function toSVG(){
+  const d=drawing();let s=`<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297"><defs><clipPath id="c"><rect x="0" y="0" width="420" height="297"/></clipPath></defs><rect width="420" height="297" fill="#fff"/><g fill="none" stroke-linecap="round" stroke-linejoin="round" clip-path="url(#c)">`;
+  for(const [k,list] of Object.entries(paths(d.items))){const t=ST[k];
+    s+=`<path id="${k}" stroke="${t.c}" stroke-width="${t.w}"${t.d?` stroke-dasharray="${t.d.join(" ")}"`:""} d="${list.map(l=>"M"+l.map(q=>n2(q.x)+" "+n2(q.y)).join("L")).join("")}"/>`;}
+  s+=`</g><g font-family="Helvetica,Arial,sans-serif" font-size="4">`;
+  for(const t of d.texts)s+=`<text x="${n2(t.x)}" y="${n2(t.y)}" fill="${ST[t.c].c}">${t.s}</text>`;
+  return s+"</g></svg>";
+}
+function toPDF(){
+  const d=drawing(),K=72/25.4,rgb=h=>[1,3,5].map(i=>n2(parseInt(h.substr(i,2),16)/255)).join(" ");
+  let c=`q ${K} 0 0 ${-K} 0 ${PH*K} cm 1 J 1 j\n`;
+  for(const [k,list] of Object.entries(paths(d.items))){const t=ST[k];
+    c+=`${rgb(t.c)} RG ${t.w} w [${t.d?t.d.join(" "):""}] 0 d\n`;
+    for(const l of list)c+=l.map((q,i)=>`${n2(q.x)} ${n2(q.y)} ${i?"l":"m"}`).join(" ")+" S\n";}
+  c+="Q\n";
+  for(const t of d.texts){const s=t.s.replace(/[()\\]/g,"\\$&");c+=`BT /F1 ${n2(4*K)} Tf ${rgb(ST[t.c].c)} rg ${n2(t.x*K)} ${n2((PH-t.y)*K)} Td (${s}) Tj ET\n`;}
+  const objs=["<</Type/Catalog/Pages 2 0 R>>","<</Type/Pages/Kids[3 0 R]/Count 1>>",
+    `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${n2(PW*K)} ${n2(PH*K)}]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>`,
+    `<</Length ${c.length}>>\nstream\n${c}endstream`,"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"];
+  let out="%PDF-1.4\n";const off=[];
+  objs.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`;});
+  const x=out.length;out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<</Size ${objs.length+1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+  return Uint8Array.from(out,ch=>ch.charCodeAt(0)&255);   // WinAnsi: Umlaute und · passen in ein Byte
+}
+
+/* ---------- Realistische Ansicht: Sehstrahl je Bildpunkt ---------- */
+function renderReal(scale){
+  const cv=$("real"),W=Math.round(1260*scale),H=Math.round(891*scale);cv.width=W;cv.height=H;
+  const g=S.geo,p=g.p,v=S.vp,ctx=cv.getContext("2d"),img=ctx.createImageData(W,H),D=img.data,mm=PW/W;
+  const mask=document.createElement("canvas");mask.width=W;mask.height=H;const mg=mask.getContext("2d",{willReadFrequently:true});
+  mg.scale(1/mm,1/mm);mg.beginPath();for(const l of g.loops){l.forEach((q,i)=>i?mg.lineTo(q.x,q.y):mg.moveTo(q.x,q.y));mg.closePath();}mg.fill("evenodd");
+  const A=mg.getImageData(0,0,W,H).data;
+  // Kanten in Höhenstreifen sortieren (schneller)
+  const BH=6,bins=[];for(let i=-2;i<PH/BH+3;i++)bins[i+2]=[];
+  g.E.forEach((e,id)=>{for(let i=Math.max(-2,Math.floor(e.miny/BH));i<=Math.min(PH/BH+2,Math.floor(e.maxy/BH));i++)bins[i+2].push(id);});
+  const orient=g.E.map(e=>{const dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,L=Math.hypot(dx,dy)||1;let nx=-dy/L,ny=dx/L;
+    if(!inShape((e.a.x+e.b.x)/2+nx*.05,(e.a.y+e.b.y)/2+ny*.05)){nx=-nx;ny=-ny;}return{nx,ny};});
+  const byY=g.courses,stone=p.mat==="stone",jw=(stone?1.6:1.1)*p.k/2;
+  function material(x,y,z,face){
+    let c=null;for(const q of byY)if(y>=q.y0&&y<q.y1){c=q;break;}if(!c)c=byY[0];
+    let joint=Math.min(y-c.y0,c.y1-y)<jw,ix=0,iz=0;
+    // Fugen quer zur Fläche: je nach Lage der Fläche in x- oder z-Richtung
+    const xs=c.xs;for(let i=0;i<xs.length;i++){if(xs[i]<=x)ix=i+1;if(Math.abs(x-xs[i])<jw&&(face<0||Math.abs(orient[face].ny)>.35))joint=true;}
+    for(const zz of c.zs){if(zz<=z)iz++;if(face>=0&&Math.abs(z-zz)<jw/p.k)joint=true;}
+    const r=rnd(c.j*13+ix,iz*7+3),grain=(rnd(Math.floor(x*1.7)+Math.floor(z*3),Math.floor(y*1.7))-.5)*22;
+    if(joint)return[196+grain*.6,190+grain*.6,178+grain*.6];
+    if(stone){const b=112+r*62+grain*1.4;return[b+6,b+1,b-9];}
+    return[148+r*52+grain,68+r*26+grain*.7,46+r*14+grain*.5];
+  }
+  for(let py=0;py<H;py++){const y=(py+.5)*mm;
+    for(let px=0;px<W;px++){const x=(px+.5)*mm,i=4*(py*W+px),a=A[i+3]/255;
+      let col=a<1?material(x,y,0,-1):null,hole=null;
+      if(a>0){
+        const qx=v.x+(x-v.x)/p.s,qy=v.y+(y-v.y)/p.s,dx=qx-x,dy=qy-y;let best=2,face=-1;
+        const i0=Math.max(-2,Math.floor(Math.min(y,qy)/BH)),i1=Math.min(Math.floor(PH/BH)+2,Math.floor(Math.max(y,qy)/BH));
+        for(let b=i0;b<=i1;b++)for(const id of bins[b+2]){const e=g.E[id];
+          const ex=e.b.x-e.a.x,ey=e.b.y-e.a.y,den=dx*ey-dy*ex;if(den===0)continue;
+          const t=((e.a.x-x)*ey-(e.a.y-y)*ex)/den;if(t<=1e-6||t>1||t>=best)continue;
+          const u=((e.a.x-x)*dy-(e.a.y-y)*dx)/den;if(u>=0&&u<=1){best=t;face=id;}}
+        if(face<0){const k=y/PH;hole=[22+30*k,26+32*k,34+34*k];}
+        else{const hx=x+dx*best,hy=y+dy*best,s=1-best*(1-p.s),z=p.D/s-p.D;   // Treffpunkt in der Laibung
+          const m=material(hx,hy,z,face),n=orient[face];
+          // Licht von links oben vorne
+          const light=Math.max(.28,Math.min(1.12,.66-n.ny*.36+n.nx*.2))*(1-.35*Math.min(1,z/Math.max(p.t,25)));
+          hole=[m[0]*light,m[1]*light,m[2]*light];}
+      }
+      for(let k=0;k<3;k++)D[i+k]=a===0?col[k]:a===1?hole[k]:col[k]*(1-a)+hole[k]*a;
+      D[i+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  ctx.save();ctx.scale(W/PW,H/PH);ctx.lineWidth=.7;ctx.strokeStyle="rgba(30,18,12,.75)";ctx.lineJoin="round";
+  ctx.beginPath();for(const l of g.loops){l.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.closePath();}ctx.stroke();
+  S.marker=$("rays").checked;
+  if(S.marker){ctx.fillStyle="#fff";ctx.strokeStyle="#2b6cb0";ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(v.x,v.y,2.6,0,7);ctx.fill();ctx.stroke();}
+  ctx.restore();
+}
+
+/* ---------- Oberfläche ---------- */
+let timer=0,raf=0;
+function update(fast){
+  cancelAnimationFrame(raf);clearTimeout(timer);
+  raf=requestAnimationFrame(()=>{
+    build();const p=S.geo.p;
+    $("wV").textContent=p.W+" cm";$("fV").textContent=p.f+" mm";$("sizeV").textContent=$("size").value+" %";
+    $("info").innerHTML=`<small>Augabstand <b>${Math.round(p.D)} cm</b>. Die Rückkante liegt auf der Fluchtlinie bei <b>${(100*p.t/(p.D+p.t)).toFixed(1).replace(".",",")} %</b> des Weges von der Ecke zum FP (Wanddicke ÷ (Augabstand + Wanddicke)). Beim Verstellen bleibt die Vorderfläche gleich groß, nur die Tiefenwirkung ändert sich.</small>`;
+    const st=+$("step").value;$("stepnum").textContent=st+" von 6";$("steptext").innerHTML=STEPS[st-1];
+    if(S.view==="real"){renderReal(fast?.4:1);}
+    else $("linebox").innerHTML=toSVG();
+  });
+  if(fast)timer=setTimeout(()=>update(false),250);
+}
+function setView(v){S.view=v;$("real").hidden=v!=="real";$("linebox").hidden=v!=="line";$("stepbox").hidden=v!=="line";
+  $("tabReal").classList.toggle("on",v==="real");$("tabLine").classList.toggle("on",v==="line");update();}
+$("tabReal").onclick=()=>setView("real");$("tabLine").onclick=()=>setView("line");
+for(const id of ["size","w","f","step"])$(id).oninput=()=>update(S.view==="real");
+for(const id of ["mat","hid","jf","jr","rays"])$(id).onchange=()=>update();
+$("th").oninput=()=>{$("thN").value=$("th").value;update(S.view==="real");};
+$("thN").oninput=()=>{$("th").value=$("thN").value;update();};
+document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{$("f").value=b.dataset.f;update();});
+$("prev").onclick=()=>{$("step").value=+$("step").value-1;update();};
+$("next").onclick=()=>{$("step").value=+$("step").value+1;update();};
+$("center").onclick=()=>{S.vp={x:PW/2,y:PH/2};update();};
+let drag=false;
+function move(e){const el=S.view==="real"?$("real"):$("linebox").firstElementChild,r=el.getBoundingClientRect();
+  S.vp={x:Math.max(M,Math.min(PW-M,(e.clientX-r.left)/r.width*PW)),y:Math.max(M,Math.min(PH-M,(e.clientY-r.top)/r.height*PH))};update(true);}
+$("stage").onpointerdown=e=>{drag=true;$("stage").setPointerCapture(e.pointerId);move(e);};
+$("stage").onpointermove=e=>{if(drag)move(e);};
+$("stage").onpointerup=$("stage").onpointercancel=()=>{drag=false;};
+$("stage").style.touchAction="none";
+function reanalyse(){analyse();update();}
+for(const id of ["sens","gap","mode"])$(id).onchange=()=>{S.toggled.clear();reanalyse();};
+$("simp").onchange=reanalyse;
+$("rot").onclick=()=>{S.photo.rot=(S.photo.rot+1)%4;S.toggled.clear();reanalyse();};
+$("mask").onclick=e=>{const r=$("mask").getBoundingClientRect(),P=S.photo,x=Math.floor((e.clientX-r.left)/r.width*P.w),y=Math.floor((e.clientY-r.top)/r.height*P.h);
+  const id=P.regionOf[y*P.w+x];if(id>=0){S.toggled.has(id)?S.toggled.delete(id):S.toggled.add(id);reanalyse();}};
+$("file").onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();
+  rd.onload=()=>{const img=new Image();img.onload=()=>{S.photo={img,rot:0};S.toggled.clear();$("photoOpts").hidden=false;reanalyse();};
+    img.onerror=()=>{$("msg").textContent="Dieses Bildformat kann der Browser nicht lesen. Bitte JPG oder PNG verwenden.";};img.src=rd.result;};
+  rd.readAsDataURL(f);e.target.value="";};
+$("demo").onclick=()=>{S.photo=null;S.loops=demo();$("photoOpts").hidden=true;$("msg").textContent="";update();};
+
+// Speichern: in claude.ai über die Download-Funktion, als lokale Datei über einen normalen Link
+const hosted=window.claude&&window.claude.use?window.claude.use("downloads"):null;
+async function save(filename,blob){
+  try{
+    if(hosted){const d=await hosted;if(!d){$("msg").textContent="Speichern ist in dieser Ansicht nicht möglich. Bitte im Browser öffnen.";return;}await d.save({filename,data:blob});}
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
+    $("msg").textContent="";
+  }catch(err){$("msg").textContent=err&&err.code==="declined"?"":"Speichern hat nicht geklappt. Bitte noch einmal versuchen.";}
+}
+$("dlSvg").onclick=()=>{build();save("perspektive-A3.svg",new Blob([toSVG()],{type:"image/svg+xml"}));};
+$("dlPdf").onclick=()=>{build();save("perspektive-A3.pdf",new Blob([toPDF()],{type:"application/pdf"}));};
+$("dlPng").onclick=()=>{build();renderReal(2480/1260);$("real").toBlob(b=>{save("mauer.png",b);update();});};
+
+S.loops=demo();update();
+</script>
+</body>
+</html>
